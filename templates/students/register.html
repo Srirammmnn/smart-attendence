@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">Register Student Face</div>
+            <div class="card-body">
+                <form id="regForm">
+                    <div class="mb-3">
+                        <label>First Name</label>
+                        <input type="text" id="fname" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>Last Name</label>
+                        <input type="text" id="lname" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>Roll Number</label>
+                        <input type="text" id="roll" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>Department</label>
+                        <input type="text" id="dept" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>Password (for Login)</label>
+                        <input type="password" id="password" class="form-control"
+                            placeholder="Leave empty to use Roll No">
+                    </div>
+
+                    <button type="button" class="btn btn-primary" onclick="startCapture()">Start Capture
+                        (Dataset)</button>
+                </form>
+                <div id="status" class="mt-3"></div>
+                <div class="progress mt-2" style="display:none;" id="progressContainer">
+                    <div class="progress-bar" role="progressbar" style="width: 0%;" id="progressBar">0%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <video id="video" width="100%" autoplay></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const context = canvas.getContext('2d');
+
+    // Access Camera
+    navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => { video.srcObject = stream; })
+        .catch(err => {
+            console.error("Error:", err);
+            alert("Camera Error: " + err.name + "\n" + err.message + "\n\nTip: Close other tabs using the camera!");
+        });
+
+    const TOTAL_FRAMES = 30;
+    let currentFrame = 0;
+    let failCount = 0;
+
+    async function startCapture() {
+        const fname = document.getElementById('fname').value;
+        const lname = document.getElementById('lname').value;
+        const roll = document.getElementById('roll').value;
+        const dept = document.getElementById('dept').value;
+        const password = document.getElementById('password').value;
+
+        if (!fname || !roll) {
+            alert("Please fill First Name and Roll Number");
+            return;
+        }
+
+        document.getElementById('status').innerText = "Starting Capture... Look at the camera and move your head slightly.";
+        document.getElementById('status').style.color = "blue";
+        document.getElementById('progressContainer').style.display = 'block';
+
+        currentFrame = 0;
+        failCount = 0;
+        captureLoop(fname, lname, roll, dept, password);
+    }
+
+    function captureLoop(fname, lname, roll, dept, password) {
+        if (currentFrame >= TOTAL_FRAMES) {
+            document.getElementById('status').innerText = "Processing final data...";
+            return;
+        }
+
+        // Set canvas size to match video to avoid cropping issues if not set
+        if (video.videoWidth > 0 && canvas.width !== video.videoWidth) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+        }
+
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        // Use lower quality for faster transmission
+        const dataURL = canvas.toDataURL('image/jpeg', 0.7);
+
+        fetch('/students/register/', {
+            method: 'POST',
+            body: JSON.stringify({
+                first_name: fname,
+                last_name: lname,
+                roll_number: roll,
+                department: dept,
+                password: password,
+                image: dataURL,
+                frame_index: currentFrame,
+                total_frames: TOTAL_FRAMES
+            })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success' || data.status === 'complete') {
+                    failCount = 0; // Reset fail count on success
+                    currentFrame++;
+                    const pct = Math.round((currentFrame / TOTAL_FRAMES) * 100);
+                    document.getElementById('progressBar').style.width = pct + "%";
+                    document.getElementById('progressBar').innerText = pct + "%";
+
+                    document.getElementById('status').innerText = `Capturing Frame ${currentFrame}/${TOTAL_FRAMES}`;
+                    document.getElementById('status').style.color = "green";
+
+                    if (data.status === 'complete') {
+                        document.getElementById('status').innerHTML = "<b>✅ Registration & Training Complete!</b>";
+                        document.getElementById('status').style.color = "green";
+                        alert("Student Registered Successfully!");
+                        // Optional: Clear form or redirect
+                        // window.location.reload(); 
+                    } else {
+                        // Next frame with slight delay
+                        setTimeout(() => captureLoop(fname, lname, roll, dept, password), 100);
+                    }
+                } else {
+                    failCount++;
+                    const msg = data.message || "Unknown error";
+                    console.log("Frame skipped: " + msg);
+
+                    document.getElementById('status').innerText = `Retry: ${msg} (${failCount})`;
+                    document.getElementById('status').style.color = "orange";
+
+                    // Retry same frame with longer delay
+                    setTimeout(() => captureLoop(fname, lname, roll, dept, password), 300);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                document.getElementById('status').innerText = "Network Error: " + err.message;
+                document.getElementById('status').style.color = "red";
+                // Retry after delay
+                setTimeout(() => captureLoop(fname, lname, roll, dept, password), 1000);
+            });
+    }
+</script>
+{% endblock %}

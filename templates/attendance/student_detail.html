@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<div class="row">
+    <div class="col-md-4">
+        <div class="card mb-3">
+            {% if student.photo %}
+            <img src="{{ student.photo.url }}" class="card-img-top" alt="{{ student.first_name }}">
+            {% else %}
+            <div class="card-img-top bg-secondary text-white d-flex align-items-center justify-content-center"
+                style="height: 300px;">
+                <span>No Photo</span>
+            </div>
+            {% endif %}
+            <div class="card-body">
+                <h3 class="card-title">{{ student.first_name }} {{ student.last_name }}</h3>
+                <p class="text-muted">{{ student.roll_number }}</p>
+                <p><strong>Department:</strong> {{ student.department }}</p>
+            </div>
+        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary w-100">← Back to Dashboard</a>
+    </div>
+
+    <div class="col-md-8">
+        <!-- Statistics Cards -->
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="card text-center border-primary">
+                    <div class="card-body">
+                        <h3 class="text-primary mb-0">{{ total_sessions }}</h3>
+                        <small class="text-muted">Total Sessions</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card text-center border-success">
+                    <div class="card-body">
+                        <h3 class="text-success mb-0">{{ attended_sessions }}</h3>
+                        <small class="text-muted">Classes Attended</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div
+                    class="card text-center {% if overall_percentage >= 75 %}border-success{% else %}border-danger{% endif %}">
+                    <div class="card-body">
+                        <h3 class="{% if overall_percentage >= 75 %}text-success{% else %}text-danger{% endif %} mb-0">
+                            {{ overall_percentage }}%</h3>
+                        <small class="text-muted">Overall Attendance</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="card mb-4">
+            <div class="card-header">Monthly Attendance Percentage</div>
+            <div class="card-body">
+                <canvas id="attendanceChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Recent Logs -->
+        <div class="card">
+            <div class="card-header">Recent Activity</div>
+            <div class="card-body p-0">
+                <table class="table table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in recent_logs %}
+                        <tr>
+                            <td>{{ log.timestamp|date:"M d, Y" }}</td>
+                            <td>{{ log.timestamp|date:"H:i A" }}</td>
+                            <td>
+                                {% if log.status == 'PRESENT' %}
+                                <span class="badge bg-success">Present</span>
+                                {% else %}
+                                <span class="badge bg-danger">{{ log.status }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="3" class="text-center text-muted">No activity found.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const ctx = document.getElementById('attendanceChart').getContext('2d');
+    const myChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: {{ chart_labels| safe }},
+    datasets: [{
+        label: 'Attendance %',
+        data: {{ chart_data| safe }},
+        backgroundColor: 'rgba(54, 162, 235, 0.2)',
+        borderColor: 'rgba(54, 162, 235, 1)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4
+            }]
+        },
+    options: {
+        responsive: true,
+            scales: {
+            y: {
+                beginAtZero: true,
+                    max: 100,
+                        ticks: {
+                    stepSize: 10,
+                        callback: function(value) {
+                            return value + '%';
+                        }
+                }
+            }
+        },
+        plugins: {
+            tooltip: {
+                callbacks: {
+                    label: function(context) {
+                        return 'Attendance: ' + context.parsed.y + '%';
+                    }
+                }
+            }
+        }
+    }
+    });
+</script>
+{% endblock %}

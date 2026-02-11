@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liveness Detection Demo - Smart Attendance</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 1200px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .demo-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .video-section {
+            position: relative;
+        }
+
+        video {
+            width: 100%;
+            border-radius: 15px;
+            background: #000;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .status-section {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .status-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .status-card h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        }
+
+        .status-item:last-child {
+            border-bottom: none;
+        }
+
+        .status-label {
+            font-weight: 600;
+            color: #555;
+        }
+
+        .status-value {
+            color: #333;
+            font-family: 'Courier New', monospace;
+        }
+
+        .liveness-indicator {
+            text-align: center;
+            padding: 30px;
+            border-radius: 15px;
+            font-size: 1.5em;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .liveness-indicator.live {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .liveness-indicator.spoof {
+            background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+            color: white;
+        }
+
+        .liveness-indicator.checking {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+
+        .confidence-bar {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+            color: white;
+        }
+
+        .details-section {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .details-section pre {
+            font-size: 0.9em;
+            color: #333;
+            white-space: pre-wrap;
+        }
+
+        @media (max-width: 768px) {
+            .demo-grid {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 2em;
+            }
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🔒 Liveness Detection Demo</h1>
+        <p class="subtitle">Advanced Anti-Spoofing System</p>
+
+        <div class="demo-grid">
+            <div class="video-section">
+                <video id="webcam" autoplay playsinline></video>
+                <canvas id="canvas" style="display: none;"></canvas>
+            </div>
+
+            <div class="status-section">
+                <div class="liveness-indicator checking" id="livenessIndicator">
+                    Initializing...
+                </div>
+
+                <div class="status-card">
+                    <h3>Detection Status</h3>
+                    <div class="status-item">
+                        <span class="status-label">Confidence:</span>
+                        <span class="status-value" id="confidence">--</span>
+                    </div>
+                    <div class="confidence-bar">
+                        <div class="confidence-fill" id="confidenceFill" style="width: 0%">0%</div>
+                    </div>
+                </div>
+
+                <div class="status-card">
+                    <h3>Metrics</h3>
+                    <div class="status-item">
+                        <span class="status-label">Blinks:</span>
+                        <span class="status-value" id="blinks">0</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Head Pose:</span>
+                        <span class="status-value" id="headPose">--</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Texture Score:</span>
+                        <span class="status-value" id="textureScore">--</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Elapsed Time:</span>
+                        <span class="status-value" id="elapsedTime">0.0s</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-primary" id="startBtn">Start Detection</button>
+            <button class="btn-success" id="challengeBtn">Start Challenge</button>
+            <button class="btn-warning" id="resetBtn">Reset</button>
+            <button class="btn-danger" id="stopBtn">Stop</button>
+        </div>
+
+        <div class="details-section">
+            <h3>Detection Details</h3>
+            <pre id="detailsOutput">Click "Start Detection" to begin...</pre>
+        </div>
+    </div>
+
+    <script>
+        let webcamStream = null;
+        let detectionInterval = null;
+        let isDetecting = false;
+
+        const webcam = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const livenessIndicator = document.getElementById('livenessIndicator');
+        const confidence = document.getElementById('confidence');
+        const confidenceFill = document.getElementById('confidenceFill');
+        const blinks = document.getElementById('blinks');
+        const headPose = document.getElementById('headPose');
+        const textureScore = document.getElementById('textureScore');
+        const elapsedTime = document.getElementById('elapsedTime');
+        const detailsOutput = document.getElementById('detailsOutput');
+
+        // Buttons
+        const startBtn = document.getElementById('startBtn');
+        const challengeBtn = document.getElementById('challengeBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const stopBtn = document.getElementById('stopBtn');
+
+        // Initialize webcam
+        async function initWebcam() {
+            try {
+                webcamStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 1280, height: 720 }
+                });
+                webcam.srcObject = webcamStream;
+                console.log('Webcam initialized');
+            } catch (error) {
+                console.error('Error accessing webcam:', error);
+                alert('Could not access webcam. Please grant camera permissions.');
+            }
+        }
+
+        // Capture frame and convert to base64
+        function captureFrame() {
+            canvas.width = webcam.videoWidth;
+            canvas.height = webcam.videoHeight;
+            ctx.drawImage(webcam, 0, 0);
+            return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+        }
+
+        // Check liveness
+        async function checkLiveness() {
+            if (!isDetecting) return;
+
+            try {
+                const imageData = captureFrame();
+
+                const response = await fetch('/attendance/api/liveness/check/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        image: imageData,
+                        require_challenge: false
+                    })
+                });
+
+                const result = await response.json();
+                updateUI(result);
+            } catch (error) {
+                console.error('Error checking liveness:', error);
+                detailsOutput.textContent = 'Error: ' + error.message;
+            }
+        }
+
+        // Update UI with results
+        function updateUI(result) {
+            // Update indicator
+            if (result.is_live) {
+                livenessIndicator.className = 'liveness-indicator live';
+                livenessIndicator.textContent = '✓ LIVE PERSON DETECTED';
+            } else {
+                livenessIndicator.className = 'liveness-indicator spoof';
+                livenessIndicator.textContent = '✗ SPOOFING DETECTED';
+            }
+
+            // Update confidence
+            const conf = (result.confidence * 100).toFixed(1);
+            confidence.textContent = conf + '%';
+            confidenceFill.style.width = conf + '%';
+            confidenceFill.textContent = conf + '%';
+
+            // Update metrics
+            if (result.details) {
+                if (result.details.blink) {
+                    blinks.textContent = result.details.blink.total_blinks || 0;
+                }
+
+                if (result.details.pose) {
+                    const yaw = result.details.pose.yaw || 0;
+                    const pitch = result.details.pose.pitch || 0;
+                    headPose.textContent = `Yaw: ${yaw.toFixed(1)}° Pitch: ${pitch.toFixed(1)}°`;
+                }
+
+                if (result.details.texture) {
+                    const lapVar = result.details.texture.laplacian_variance || 0;
+                    textureScore.textContent = lapVar.toFixed(1);
+                }
+
+                if (result.details.temporal) {
+                    elapsedTime.textContent = result.details.temporal.elapsed_time.toFixed(1) + 's';
+                }
+            }
+
+            // Update details
+            detailsOutput.textContent = JSON.stringify(result, null, 2);
+        }
+
+        // Start detection
+        function startDetection() {
+            if (isDetecting) return;
+
+            isDetecting = true;
+            livenessIndicator.className = 'liveness-indicator checking';
+            livenessIndicator.textContent = 'Detecting...';
+
+            detectionInterval = setInterval(checkLiveness, 100); // 10 FPS
+            startBtn.disabled = true;
+            stopBtn.disabled = false;
+        }
+
+        // Stop detection
+        function stopDetection() {
+            isDetecting = false;
+            if (detectionInterval) {
+                clearInterval(detectionInterval);
+                detectionInterval = null;
+            }
+
+            livenessIndicator.className = 'liveness-indicator checking';
+            livenessIndicator.textContent = 'Stopped';
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+        }
+
+        // Reset detector
+        async function resetDetector() {
+            try {
+                const response = await fetch('/attendance/api/liveness/reset/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+
+                const result = await response.json();
+                console.log('Reset:', result);
+
+                // Reset UI
+                blinks.textContent = '0';
+                elapsedTime.textContent = '0.0s';
+                detailsOutput.textContent = 'Detector reset. Click "Start Detection" to begin...';
+
+                alert('Detector reset successfully!');
+            } catch (error) {
+                console.error('Error resetting:', error);
+                alert('Error resetting detector');
+            }
+        }
+
+        // Start challenge
+        async function startChallenge() {
+            try {
+                const response = await fetch('/attendance/api/liveness/challenge/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+
+                const result = await response.json();
+                alert(`Challenge: ${result.instruction}`);
+
+                // Start detection if not already running
+                if (!isDetecting) {
+                    startDetection();
+                }
+            } catch (error) {
+                console.error('Error starting challenge:', error);
+                alert('Error starting challenge');
+            }
+        }
+
+        // Event listeners
+        startBtn.addEventListener('click', startDetection);
+        stopBtn.addEventListener('click', stopDetection);
+        resetBtn.addEventListener('click', resetDetector);
+        challengeBtn.addEventListener('click', startChallenge);
+
+        // Initialize on load
+        window.addEventListener('load', () => {
+            initWebcam();
+            stopBtn.disabled = true;
+        });
+
+        // Cleanup on unload
+        window.addEventListener('beforeunload', () => {
+            stopDetection();
+            if (webcamStream) {
+                webcamStream.getTracks().forEach(track => track.stop());
+            }
+        });
+    </script>
+</body>
+
+</html>
